@@ -1,0 +1,220 @@
+version: "3"
+
+networks:
+  rsi-app:
+    driver: bridge
+services:
+  minio:
+    image: minio/minio:RELEASE.2023-02-17T17-52-43Z
+    hostname: "minio"
+    volumes:
+      - /home/disk1:/data1
+      - /home/disk2:/data2
+      - /home/rsi-app/minio/config:/root/.minio/
+    ports:
+      - "9000:9000"
+      - "9090:9090"
+    environment:
+      - MINIO_ROOT_USER=minioadmin
+      - MINIO_ROOT_PASSWORD=sunjin123
+    networks:
+      - rsi-app
+    command: server --console-address ":9090" http://minio/data{1...2}
+    privileged: true
+    restart: always
+  postgres:
+    build: ./postgres
+    hostname: "postgres"
+    volumes:
+      - /home/rsi-app/postgresql/data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: postgres
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: sunjin123
+      PGDATA: /var/lib/postgresql/data
+      TZ: "Asia/Shanghai"
+      PGTZ: "Asia/Shanghai"
+    networks:
+      - rsi-app
+    restart: always
+  django:
+    build: ./django
+    hostname: "geodjango"
+    command: python manage.py runserver 0:8000
+    # command: daphne mysite.asgi:application -b 0.0.0.0 -p 8000
+    volumes:
+      - /home/rsi-app/django:/code
+      - /home/rsi-app/temp:/temp
+    ports:
+      - "8001:8000"
+    environment:
+      - DATABASE_NAME=postgres
+      - DATABASE_USER=postgres
+      - DB_PASSWORD=sunjin123
+    networks:
+      - rsi-app
+    restart: always
+    depends_on:
+      - postgres
+  redis:
+    image: redis:6.0.20
+    hostname: "redis"
+    volumes:
+      - /home/rsi-app/redis:/data
+    ports:
+      - "6379:6379"
+    networks:
+      - rsi-app
+    command: redis-server --loglevel warning  --requirepass sunjin123
+    privileged: true
+    restart: always
+  geoserver:
+    # build: ./geoserver
+    image: kartoza/geoserver:2
+    hostname: "geoserver"
+    volumes:
+      - /home/rsi-app/geoserver/geoserver-data:/opt/geoserver/data_dir
+    ports:
+      - "8080:8080"
+    environment:
+      - GEOSERVER_DATA_DIR=/opt/geoserver/data_dir
+      - GEOWEBCACHE_CACHE_DIR=/opt/geoserver/data_dir/gwc
+      - GEOSERVER_ADMIN_PASSWORD=sunjin123
+      - GEOSERVER_ADMIN_USER=admin
+      - INITIAL_MEMORY=16G
+      - MAXIMUM_MEMORY=32G
+      #- STABLE_EXTENSIONS=${STABLE_EXTENSIONS}
+      #- COMMUNITY_EXTENSIONS=${COMMUNITY_EXTENSIONS}
+      - GEOSERVER_CONTEXT_ROOT=geoserver
+    networks:
+      - rsi-app
+    privileged: true
+    restart: always
+    depends_on:
+      - postgres
+        #condition: service_healthy
+  node_exporter:
+    image: prom/node-exporter:v1.6.1
+    hostname: "node_exporter"
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro
+    ports:
+      - "9100:9100"
+    networks:
+      - rsi-app
+    privileged: true
+    restart: always
+  prometheus:
+    image: prom/prometheus:v2.47.2
+    hostname: "prometheus"
+    volumes:
+      - /home/rsi-app/prometheus:/etc/prometheus
+    ports:
+      - "9091:9090"
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.retention.time=1d'
+    networks:
+      - rsi-app
+    privileged: true
+    restart: always
+  grafana:
+    image: grafana/grafana-enterprise:10.2.0
+    hostname: "grafana"
+    user: '0 '
+    volumes:
+      - /home/rsi-app/grafana:/var/lib/grafana
+    ports:
+      - "3000:3000"
+    networks:
+      - rsi-app
+    privileged: true
+    restart: always
+  consumer:
+    build: ./consumer
+    hostname: "consumer"
+    command: python main.py
+    volumes:
+      - /home/rsi-app/consumer:/code
+      - /home/rsi-app/temp:/temp
+    networks:
+      - rsi-app
+    privileged: true
+    restart: always
+# operations
+  insert:
+    build: ./insert
+    hostname: "insert"
+    volumes:
+      - /home/rsi-app/insert:/code
+      - /home/rsi-app/temp:/temp
+    networks:
+      - rsi-app
+    privileged: true
+  rpc_correction:
+    build: ./rpc_correction
+    hostname: "rpc_correction"
+    volumes:
+      - /home/rsi-app/rpc_correction:/code
+      - /home/rsi-app/temp:/temp
+    networks:
+      - rsi-app
+    privileged: true
+  index_calculation:
+    build: ./index_calculation
+    hostname: "index_calculation"
+    volumes:
+      - /home/rsi-app/index:/code
+      - /home/rsi-app/temp:/temp
+    networks:
+      - rsi-app
+    privileged: true
+  pansharpen:
+    build: ./pansharpen
+    hostname: "pansharpen"
+    volumes:
+      - /home/rsi-app/pansharpen:/code
+      - /home/rsi-app/temp:/temp
+    networks:
+      - rsi-app
+    privileged: true
+  radiometriccorrection:
+    build: ./radiometriccorrection
+    hostname: "radiometriccorrection"
+    volumes:
+      - /home/rsi-app/radiometriccorrection:/code
+      - /home/rsi-app/temp:/temp
+    networks:
+      - rsi-app
+    privileged: true 
+  field_extraction:
+    image: hub.3sobs.cn:6001/kewei2023/onnx:0.3
+    hostname: "field_extraction"
+    volumes:
+      - /home/rsi-app/field_extraction:/code
+      - /home/rsi-app/temp:/temp
+    networks:
+      - rsi-app
+    privileged: true
+  orbital_prediction:
+    build: ./orbital_prediction
+    hostname: "orbital_prediction"
+    volumes:
+      - /home/rsi-app/orbital_prediction:/code
+    networks:
+      - rsi-app
+    privileged: true
+  scheduled_task:
+    build: ./scheduled_task
+    hostname: "scheduled_task"
+    volumes:
+      - /home/rsi-app/scheduled_task:/code
+    # command: tail -f /dev/null
+    command: python miniosize_sta.py
+    networks:
+      - rsi-app
+    privileged: true

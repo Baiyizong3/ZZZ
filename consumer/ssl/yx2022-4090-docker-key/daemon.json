@@ -1,0 +1,8 @@
+{
+    "tlsverify": true,
+    "tlscacert": "/etc/docker/ssl/ca.pem",
+    "tlscert": "/etc/docker/ssl/server-cert.pem",
+    "tlskey": "/etc/docker/ssl/server-key.pem",
+    "hosts": ["tcp://0.0.0.0:12375","unix:///var/run/docker.sock"],
+    "insecure-registries": ["hub.3sobs.cn:6001"]
+}
